@@ -39,9 +39,40 @@ wps365-cli auth login --device
 
 ---
 
-### `403` / `permission denied` / 无权限
+### `403` 但提示「企业套餐权益不足」——这是最常见的真凶
 
-**原因**：账号确实没有该文档的访问权限。
+报错长这样：
+
+```
+api request failed with status 403: {"code":403000001,"message":"kso: PermissionDenied err: ErrPrivileges: interface_company_doc"}
+hint: 企业套餐权益不足（权益点 interface_company_doc）。请联系企业管理员开通【商业高级版】或【商业旗舰版】；
+      这不是 OAuth scope 问题，auth login 或仅在开发者后台开通接口权限无法解决。
+```
+
+**这个 403 和个人权限、OAuth scope 都无关。** 是企业的 WPS 套餐版本不包含该接口对应的「权益点」。
+
+CLI 自己会把答案打在 hint 里，**看到「权益点」三个字就直接找企业管理员，不要再折腾授权**。
+
+#### 已实测的权益点对照（`wps365-cli 0.3.5`，某企业标准版账号）
+
+| 命令 | 结果 | 缺失权益点 |
+|---|---|---|
+| `user me` | ✅ 可用 | — |
+| `user search` | ✅ 可用 | — |
+| `drive list` | ❌ 403 | `interface_company_doc` |
+| `drive file search` | ❌ 403 | `interface_company_doc` |
+| `drive doclib list` | ❌ 403 | `interface_team_manage` |
+| `calendar list` | ❌ 403 | `interface_update_user_schedule` |
+
+**结论：通讯录类接口通常可用，云文档与日历类接口在标准版 / 基础版套餐下普遍被拦。**
+
+> 如果你的目标是「让 AI 读写 WPS 云文档」，第一件要确认的不是账号权限，而是**企业是否持有商业高级版或商业旗舰版**。这一条不满足，后面所有配置都是白做。
+
+---
+
+### `403` 但没有「权益点」提示
+
+这才是真正的文档权限问题。
 
 **处理**：让文档所有者或管理员把该文档**单独共享给这个账号**（注意是共享给「授权时用的那个账号」）。
 

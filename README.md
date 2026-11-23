@@ -20,6 +20,33 @@
 
 ---
 
+## ⚠️ 先确认这件事，否则后面全是白做
+
+**云文档类接口需要企业持有「商业高级版」或「商业旗舰版」套餐。**
+
+用标准版 / 基础版账号授权成功后，`drive list`、`drive file search`、`drive doclib list`、`calendar list` 会统一返回：
+
+```
+403 kso: PermissionDenied err: ErrPrivileges: interface_company_doc
+hint: 企业套餐权益不足 …… 这不是 OAuth scope 问题
+```
+
+**这个 403 与个人权限、OAuth scope 都无关，是套餐版本不包含对应「权益点」。** 授权的 scopes 显示齐全也没用。
+
+实测（0.3.5，标准版账号）：
+
+| 命令 | 结果 | 缺失权益点 |
+|---|---|---|
+| `user me` | ✅ | — |
+| `user search` | ✅ | — |
+| `drive list` | ❌ 403 | `interface_company_doc` |
+| `drive doclib list` | ❌ 403 | `interface_team_manage` |
+| `calendar list` | ❌ 403 | `interface_update_user_schedule` |
+
+所以动手之前先问一句：**企业开的是哪个版本的套餐？** 详见 [docs/04 排错](docs/04-troubleshooting.md)。
+
+---
+
 ## 三条最值钱的结论（先看这三条，能省一半时间）
 
 **1. 遇到 `401 invalid_grant`，不要试图「修复」，直接重新做 device 授权。**
