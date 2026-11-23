@@ -1,0 +1,43 @@
+# 凭据与本地数据（绝对不要提交）
+.env
+.env.*
+*.token
+*.secret
+token.json
+config.json
+
+# 本地配置目录示例（如误拷贝进来）
+.wps365-cli/
+config/
+
+# 数据文件
+*.db
+*.db-wal
+*.db-shm
+*.sqlite
+*.sqlite3
+data/
+
+# 截图与真实账单（示例请用虚构内容）
+*.png
+*.jpg
+*.jpeg
+!docs/**/*.png
+
+# 系统与编辑器
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.swp
+
+# Python（若后续加入脚本）
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# 临时文件
+*.log
+*.tmp
+tmp/
