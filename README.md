@@ -45,19 +45,24 @@
 # 1. 确认已安装（升级用 wps365-cli update）
 which wps365-cli && wps365-cli --version
 
-# 2. 配置应用凭据（需要管理员提供 client_id / client_secret）
+# 2. 绑定应用
+#    管理员首次：  wps365-cli config init --new
+#    普通成员：    wps365-cli config init --app-id <管理员给的 app-id>
+wps365-cli config init --app-id <app-id>
+
+# 3. 配置凭据（client_id / client_secret 由管理员提供）
 wps365-cli auth setup
 
-# 3. 设备码授权（会打印链接 + code，需人工在浏览器完成）
+# 4. 设备码授权（会打印链接 + code，需人工在浏览器完成）
 wps365-cli auth login --device
 
-# 4. 确认登的是谁
+# 5. 确认登的是谁
 wps365-cli user me
 
-# 5. 只读测试，证明数据层权限可用
-wps365-cli drive list
+# 6. 零知识权限测试：直接搜文件
+wps365-cli drive file search --keyword "test" --page-size 5 -o table
 
-# 6. 一键体检
+# 7. 一键体检
 bash examples/check-auth.sh
 ```
 
@@ -117,10 +122,10 @@ bash examples/check-auth.sh
 
 见 [CONTRIBUTING.md](CONTRIBUTING.md)。目前最需要补充的是：
 
-- [ ] `TBD`：device 流程是否强制要求 `client_secret`
-- [ ] `TBD`：`drive link` 的子命令与参数（创建 / 查询 / 取消分享）
-- [ ] `TBD`：跨组织共用同一应用凭据是否可用（实测结论）
-- [ ] `TBD`：只读与可编辑权限在 CLI 层的具体报错文案
+- [ ] `TBD`：`--role-id`（编辑类角色）与 `--scope`（部门 / 指定人）的完整取值
+- [ ] `TBD`：`drive link open` 返回结构中链接 URL 的字段名
+- [ ] `TBD`：device 流程是否强制要求 `client_secret`（不同应用模式可能不同）
+- [ ] `TBD`：跨组织共用同一 app-id 是否可用（实测结论）
 
 ---
 

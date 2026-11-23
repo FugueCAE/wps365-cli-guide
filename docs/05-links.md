@@ -47,34 +47,50 @@
 
 ---
 
-## 用 CLI 直接生成和解析分享链接
+## 用 CLI 直接生成和关闭分享链接
 
-不必手工拼链接 —— `drive link` 子命令负责文件分享链接管理：
+`drive link` 只有两个子命令：`open`（开启分享）和 `close`（取消分享），**没有「查询分享状态」的命令**，这点要注意。
+
+### 开启分享
 
 ```bash
-wps365-cli drive link --help
+wps365-cli drive link open <drive-id> <file-id> --role-id r_viewer --scope org
 ```
 
-常用路径是「先拿到文件 ID，再换取/生成分享链接」：
+三个参数都是必需的：
+
+| 参数 | 含义 | 说明 |
+|---|---|---|
+| `<drive-id>` | 盘 ID（形如 `dr_1`） | 从 `drive list` 获取 |
+| `<file-id>` | 文件 ID（形如 `f_001`） | 从 `drive file list` / `drive file search` 获取 |
+| `--role-id` | 授予的角色 | 只读类用 `r_viewer`，可编辑角色需按组织配置确定 |
+| `--scope` | 分享范围 | 按组织、按部门、按人，具体取值以组织配置为准 |
+
+### 关闭分享
 
 ```bash
-# 1. 列出盘，找到目标文件
+wps365-cli drive link close <drive-id> <file-id>
+```
+
+可选 `--mode` 指定关闭模式。
+
+### 顺序：先定位，再开分享
+
+```bash
+# 1. 找盘
 wps365-cli drive list
-wps365-cli drive file --help        # 文件与文件夹操作
 
-# 2. 取得文件 ID 后，用 link 子命令处理分享链接
-wps365-cli drive link <args>
+# 2. 在盘里找文件（不知道 ID 就用搜索）
+wps365-cli drive file search --keyword "合同" --file-exts docx --page-size 20
+
+# 3. 确认路径，避免发错同名副本
+wps365-cli drive file-path <file-id>
+
+# 4. 开分享
+wps365-cli drive link open <drive-id> <file-id> --role-id r_viewer --scope org
 ```
 
-> `TBD`：`drive link` 的具体子命令与参数名（创建分享 / 查询分享 / 取消分享），以 `wps365-cli drive link --help` 实际输出为准。
-
-### 一个实用技巧：先确认路径再分享
-
-```bash
-wps365-cli drive file-path <文件ID>
-```
-
-确认这确实是你要分享的那份文件，避免把同名副本发出去。
+> 一条实践建议：`--scope` 开成「全组织」前先想清楚。**分享范围一旦大于实际需要，事后很难收回**（`close` 能关链接，但已经下载过的副本收不回）。
 
 ---
 
@@ -83,13 +99,15 @@ wps365-cli drive file-path <文件ID>
 - [ ] 清楚三种链接的区别与各自权限要求
 - [ ] 交付给他人时给的是「文档分享链接」，而非后台地址
 - [ ] 共享动作与发链接动作**都**做了
-- [ ] 会用 `drive list` / `drive file-path` 确认文件身份
-- [ ] 会用 `drive link` 处理分享链接（参数以 `--help` 为准）
+- [ ] 会用 `drive file search` 找到目标文件的 `file-id`
+- [ ] 会用 `drive file-path` 确认不是同名副本
+- [ ] 会用 `drive link open` / `close` 开关分享
 
 ---
 
 ## TBD / 待补充
 
-- [ ] `TBD`：`drive link` 的子命令与参数（创建 / 查询 / 取消分享）
-- [ ] `TBD`：分享链接 URL 结构的解析规则（可能随版本变化）
-- [ ] `TBD`：企业后台链接在不同订阅版本下的差异
+- [ ] `TBD`：`--role-id` 的完整取值列表（`r_viewer` 之外的编辑类角色 ID）
+- [ ] `TBD`：`--scope` 的完整取值列表（组织 / 部门 / 指定人）
+- [ ] `TBD`：`drive link` 生成后如何取得链接 URL（`open` 的返回结构）
+- [ ] `TBD`：`close --mode` 的取值含义与差异

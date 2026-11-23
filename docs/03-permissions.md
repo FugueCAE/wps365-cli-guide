@@ -59,30 +59,44 @@ wps365-cli user me
 
 **用只读命令测试，不要拿写入动作试权限。**
 
-### 先看能访问哪些盘
+### 最快的零知识测试：搜文件
+
+不用知道任何 ID，直接搜：
 
 ```bash
-wps365-cli drive list
+wps365-cli drive file search --keyword "test" --page-size 5
 ```
 
-### 再看团队文档库
+能返回结果 = 认证与数据权限都通了。返回空 = 认证通了但这账号名下确实没有任何文件权限。
+
+### 再看能访问哪些盘和文档库
 
 ```bash
-wps365-cli drive doclib
+wps365-cli drive list          # 盘列表
+wps365-cli drive doclib list   # 团队文档库列表
 ```
 
-### 读一份已知文档
+### 读一份具体文件
 
 ```bash
-wps365-cli drive file-content <文件ID>
+wps365-cli drive file list                 # 列子文件，拿 file-id
+wps365-cli drive file-content <file-id>    # 读正文
 ```
 
 | 结果 | 判定 | 处理 |
 |---|---|---|
-| 能返回盘列表 / 文档内容 | ✅ **权限就绪** | 开始使用 |
+| 能返回搜索结果 / 盘列表 / 文档内容 | ✅ **权限就绪** | 开始使用 |
 | 列表为空 | ⚠️ 认证通了，但零文档权限 | 见下方「空列表」 |
 | `403` / 无权限 | ❌ 无该文档权限 | 让管理员共享给此账号 |
 | `404` / not found | ⚠️ **不要直接当成不存在** | 见 [04 排错](04-troubleshooting.md) |
+
+### 让输出更适合肉眼核对
+
+```bash
+wps365-cli drive file search --keyword "合同" -o table
+```
+
+`-o` 支持 `json` / `yaml` / `table` / `tsv` / `ndjson` / `csv`。排查时用 `table` 最省事。
 
 ### 空列表的四步排查
 
@@ -116,12 +130,22 @@ wps365-cli auth status --jq '.delegated.granted_scopes'
 
 | 能力 | 管理员 | 使用者 |
 |---|---|---|
-| `config init` 创建/绑定应用 | ✅ | ❌ |
+| `config init --new` 创建新应用 | ✅ | ❌ |
+| `config init --app-id` 绑定已有应用 | ✅ | ✅ **（这是普通成员的正确入口）** |
 | 拿到 client_id / client_secret | ✅ | 由管理员分发 |
 | `auth setup` 配置凭据 | ✅ | ✅ |
 | `auth login --device` 授权自己 | ✅ | ✅ |
 | 为他人共享文档 | ✅ | 视权限而定 |
 | 访问开放平台后台页面 | ✅ | ❌ |
+
+### 普通成员的正确路径（不需要管理员权限）
+
+```bash
+# 管理员把 app-id 发给成员后，成员直接绑定已有应用，无需进后台
+wps365-cli config init --app-id <管理员给的 app-id>
+```
+
+这条命令是关键：**成员不需要「创建应用」的权限，只需要「绑定已创建应用」**。之前认为「必须找管理员」是对的，但管理员要提供的不是账号，而是 `app-id`（或 `client_id` + `client_secret`）。
 
 ---
 

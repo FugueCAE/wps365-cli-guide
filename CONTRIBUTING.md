@@ -6,11 +6,11 @@
 
 | 位置 | 待补内容 |
 |---|---|
-| `docs/01-install.md` | 官方安装方式的准确地址、依赖差异 |
-| `docs/02-auth.md` | `auth refresh` 的正确参数、Token 有效期与续期机制 |
-| `docs/03-permissions.md` | 「列出 / 读取文档」的实际子命令名、跨组织共用 Client ID 的可用性、`auth status` 组织字段名 |
+| `docs/01-install.md` | 官方安装方式的准确地址、各发行版依赖差异 |
+| `docs/02-auth.md` | device 流程是否强制要求 `client_secret`、Token 有效期与续期机制 |
+| `docs/03-permissions.md` | 跨组织共用同一 app-id 的实测结论、只读与可编辑权限的报错文案 |
 | `docs/04-troubleshooting.md` | 其他报错码、网络层错误、限流表现 |
-| `docs/05-links.md` | 分享链接结构解析规则、文档标识的参数名 |
+| `docs/05-links.md` | `--role-id` / `--scope` 的完整取值、`open` 返回中链接 URL 的字段名 |
 
 ## 提交要求
 

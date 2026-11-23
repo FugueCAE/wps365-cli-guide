@@ -31,12 +31,26 @@ wps365-cli auth setup
 管理员侧的准备方式（仅需一次）：
 
 ```bash
-wps365-cli config init
+wps365-cli config init --new      # 在浏览器中创建新应用并完成绑定
 ```
 
-该命令会在浏览器中打开应用创建 / 绑定流程，走完后即可拿到 `client_id` 与 `client_secret`，然后分发给使用者。
+走完后会拿到 `client_id`、`client_secret` 和一个 `app-id`，分发给使用者。
 
-> 普通成员不要自行执行 `config init`。自建应用与团队文档往往不在同一组织下，后续共享关系会对不上，表现为「授权成功但什么都读不到」。
+> 普通成员不要执行 `config init --new`。自建应用与团队文档往往不在同一组织下，后续共享关系会对不上，表现为「授权成功但什么都读不到」。
+
+### 使用者：绑定管理员已建好的应用
+
+```bash
+wps365-cli config init --app-id <管理员给的 app-id>
+```
+
+**这条命令是普通成员的正确入口** —— 不需要「创建应用」的权限，只需要「绑定已有应用」。绑完之后再执行 `auth setup` 填凭据（或按提示交互）。
+
+如果已绑定过、想重新绑：
+
+```bash
+wps365-cli config init --app-id <app-id> --force
+```
 
 ---
 
@@ -97,7 +111,13 @@ wps365-cli auth status
 wps365-cli auth login --device
 ```
 
-（`--scopes` 可省略，走默认范围。）
+（`--scopes` 可省略，走默认范围；`--device` 在环境支持时会自动打开浏览器，无图形界面时同样可用。）
+
+如果走授权码模式（需要交互终端），则**必须显式传 `--scopes`**：
+
+```bash
+wps365-cli auth login --scopes kso.drive.readwrite,kso.file.read
+```
 
 ### 会发生什么
 
