@@ -1,86 +1,179 @@
 # 02 · 授权流程（device code）
 
-## 前置：拿到 Client ID
-
-Client ID 标识「哪个应用」在访问 WPS，必须由**企业管理员**在 WPS 开放平台创建后分发。
-
-**不要自己注册新应用。** 自建应用与团队文档往往不在同一组织下，后续共享关系会对不上，表现为「授权成功但什么都读不到」。
-
-拿到 Client ID 后写入本地配置目录：
-
-```bash
-ls -l ~/.config/wps365-cli/
-```
-
-确认配置文件里 `client_id` 字段非空即可。
-
-> `TBD`：配置文件的具体字段名与写入方式，不同版本可能不同。以 `cat ~/.config/wps365-cli/` 下的实际内容为准。
+> 本文命令均在本机 `wps365-cli 0.3.5` 实测确认。
 
 ---
 
-## 检查当前登录状态
+## 两步走：先配凭据，再做授权
+
+很多人把这两步混在一起，结果授权成功但读不到东西。它们解决的是不同问题：
+
+| 步骤 | 作用 | 命令 |
+|---|---|---|
+| 配凭据 | 告诉工具「用哪个应用去访问」 | `auth setup` |
+| 做授权 | 告诉服务端「代表哪个具体的账号」 | `auth login --device` |
+
+---
+
+## 第一步：配置凭据
+
+```bash
+wps365-cli auth setup
+```
+
+需要填入两个值：
+
+- `client_id`：应用标识
+- `client_secret`：应用密钥
+
+**这两个值必须由企业管理员提供。**
+
+管理员侧的准备方式（仅需一次）：
+
+```bash
+wps365-cli config init
+```
+
+该命令会在浏览器中打开应用创建 / 绑定流程，走完后即可拿到 `client_id` 与 `client_secret`，然后分发给使用者。
+
+> 普通成员不要自行执行 `config init`。自建应用与团队文档往往不在同一组织下，后续共享关系会对不上，表现为「授权成功但什么都读不到」。
+
+---
+
+## 第二步：检查当前状态
 
 ```bash
 wps365-cli auth status
 ```
 
-三种结果的处理方式：
+输出是 JSON，关键字段如下（部分）：
 
-| 输出 | 含义 | 下一步 |
+```json
+{
+  "client_id_configured": true,
+  "client_secret_configured": true,
+  "delegated": {
+    "status": "expired",
+    "remaining_seconds": 0,
+    "access_token_expires_at": "2026-09-15T10:55:54+08:00",
+    "granted_scopes": [
+      "kso.drive.readwrite",
+      "kso.file.read",
+      "kso.file_permission.read",
+      "kso.user_base.read"
+    ]
+  }
+}
+```
+
+### 字段含义
+
+| 字段 | 含义 | 怎么用 |
 |---|---|---|
-| 显示账号 + Token 有效期正常 | 已授权，可用 | 跳到「下一步」 |
-| 提示未登录 | 从未授权 | 执行下面的授权流程 |
-| 已登录但 Token 过期 | 需要重新授权 | 执行下面的授权流程 |
+| `client_id_configured` | 凭据是否已填 | `false` → 先做 `auth setup` |
+| `delegated.status` | 授权状态 | `expired` → 重新授权；正常时非此值 |
+| `delegated.remaining_seconds` | 剩余有效秒数 | `0` 即已过期 |
+| `delegated.granted_scopes` | **实际授予的权限范围** | 见下 |
+| `delegated.has_refresh` | 是否持有 refresh token | `false` 或刷新报错 → 只能重新授权 |
+
+### granted_scopes 是权限的书面证据
+
+这一项直接告诉你「这个 Token 能干什么」，比猜测靠谱：
+
+| scope | 含义 |
+|---|---|
+| `kso.drive.readwrite` | 云文档读写 |
+| `kso.file.read` | 文件读取 |
+| `kso.file_permission.read` | 文件权限信息读取 |
+| `kso.user_base.read` | 用户基础信息读取 |
+
+如果缺少你需要的 scope，说明授权时没有申请该范围，重新授权时补上即可。
 
 ---
 
-## 执行授权
+## 第三步：执行授权
 
 ```bash
 wps365-cli auth login --device
 ```
 
+（`--scopes` 可省略，走默认范围。）
+
 ### 会发生什么
 
-1. 终端打印一个**授权链接**和一个 **device code**；
-2. 用浏览器打开链接，登录你的 WPS 账号；
-3. 在页面上输入或确认 device code；
-4. 授权通过后，终端提示成功，Token 自动写入本地配置。
+1. 终端打印**授权链接**和 **device code**；
+2. 浏览器打开链接，登录目标 WPS 账号；
+3. 页面确认 device code；
+4. 成功后 Token 自动写入本地配置。
+
+### 想在手机上扫码？可以先生成二维码
+
+```bash
+wps365-cli auth qrcode <授权链接>
+```
+
+`auth qrcode` 能把任意 URL 编码成二维码，输出 PNG 文件或终端 ASCII，适合在无浏览器的环境里用手机扫。
 
 ### 三个必须注意的点
 
 | 注意点 | 原因 |
 |---|---|
-| device code 有时效（通常几分钟） | 超时后重新执行命令即可，不要用过期的 code |
-| **必须授权自己的账号** | 多人共用机器时最容易申错账号，后续所有文档权限都会错乱 |
-| 这一步必须人工完成 | AI 或脚本无法代替浏览器里的授权动作，只能把链接交给你 |
+| device code 有时效 | 超时重跑命令，别用过期 code |
+| **必须授权目标账号** | 多人共用机器时最容易授权成别人的账号，之后权限全错位 |
+| 这一步必须人工完成 | 浏览器里的确认无法由脚本代替 |
+
+---
+
+## 第四步：确认登的是谁
+
+```bash
+wps365-cli user me
+```
+
+这是最直接的「身份验证」命令，确认当前 Token 对应哪个账号。
+
+可选参数：
+
+```bash
+wps365-cli user me --token-type delegated   # 用户身份
+wps365-cli user me --token-type app         # 应用身份
+```
 
 ---
 
 ## 刷新失败了怎么办
 
-如果你尝试刷新 Token：
-
 ```bash
-wps365-cli auth refresh --delegated
+wps365-cli auth refresh
 ```
 
-返回 `401 invalid_grant` 或 `refresh token not found`：
+如果返回 `401 invalid_grant` 或 `refresh token not found`：
 
-**不要继续尝试修复，直接重新做 device 授权。**
+**不要继续尝试修复，直接重新 `auth login --device`。**
 
-原因：refresh token 已经不存在了（长期未使用、或在其他环境重新授权过一次，旧的那个会被作废）。这种情况下刷新链路是断的，唯一解法是重新授权。
+原因：refresh token 已不存在（长期未使用，或在别处重新授权过，旧的会被作废）。这条链路是断的，刷新永远走不通。
+
+---
+
+## 其他有用命令
+
+| 命令 | 作用 |
+|---|---|
+| `wps365-cli auth token` | 打印当前 access token（调试用，**别贴到聊天或日志里**） |
+| `wps365-cli auth logout` | 删除本地 delegated token |
+| `wps365-cli auth clean` | 清空全部凭据（含 client_id 与自动生成的密钥） |
+| `wps365-cli user me` | 确认当前账号 |
 
 ---
 
 ## 下一步
 
-授权成功后，**不要立刻开始读写数据**，先做 [03 权限自检](03-permissions.md)。能登录不等于有权限。
+授权成功后**不要立刻读写数据**，先做 [03 权限自检](03-permissions.md)。
 
 ---
 
 ## TBD / 待补充
 
-- [ ] `auth refresh` 的正确参数形式与适用场景
-- [ ] Token 有效期的准确时长与续期机制
-- [ ] 多账号共存（同一台机器切换多个 WPS 账号）的处理方式
+- [ ] device 流程是否强制要求 `client_secret`（不同应用模式可能不同）
+- [ ] Token 有效期的准确时长与自动续期机制
+- [ ] 同一台机器切换多个 WPS 账号的处理方式

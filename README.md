@@ -42,16 +42,22 @@
 ## 快速开始
 
 ```bash
-# 1. 确认已安装
+# 1. 确认已安装（升级用 wps365-cli update）
 which wps365-cli && wps365-cli --version
 
-# 2. 检查登录状态
-wps365-cli auth status
+# 2. 配置应用凭据（需要管理员提供 client_id / client_secret）
+wps365-cli auth setup
 
-# 3. 需要授权时（会打印链接 + device code，需人工在浏览器完成）
+# 3. 设备码授权（会打印链接 + code，需人工在浏览器完成）
 wps365-cli auth login --device
 
-# 4. 一键体检
+# 4. 确认登的是谁
+wps365-cli user me
+
+# 5. 只读测试，证明数据层权限可用
+wps365-cli drive list
+
+# 6. 一键体检
 bash examples/check-auth.sh
 ```
 
@@ -62,6 +68,29 @@ bash examples/check-auth.sh
 - [docs/03 权限分层与自检](docs/03-permissions.md) ← 最重要
 - [docs/04 排错手册](docs/04-troubleshooting.md)
 - [docs/05 链接类型辨析](docs/05-links.md)
+
+---
+
+## 命令总览（0.3.5 实测）
+
+| 命令组 | 用途 |
+|---|---|
+| `config` | 本地配置与应用绑定（`config init` 创建/绑定应用） |
+| `auth` | 授权管理（`setup` / `login` / `status` / `refresh` / `logout` / `clean` / `token` / `qrcode`） |
+| `user` | 企业用户与组织架构（`user me` 确认当前账号） |
+| `drive` | 云文档与文件（`list` / `doclib` / `file` / `file-content` / `file-path` / `link` / `recent-file`） |
+| `airsheet` | 智能表格 |
+| `dbsheet` | 多维表数据 |
+| `airpage` | 智能文档 |
+| `im` | 消息与群会话 |
+| `mail` | 邮箱与邮件 |
+| `calendar` | 日历与忙闲 |
+| `meeting` | 在线会议 |
+| `api` | 调用未封装的底层接口 |
+| `mcp` | 以 stdio MCP server 方式暴露命令 |
+| `update` | 从官方 CDN 更新自身 |
+
+> 全局参数：`--dry-run`（只打印请求不发送）、`--jq`（内置 jq 过滤）、`--flatten`（扁平化输出）。
 
 ---
 
@@ -88,10 +117,10 @@ bash examples/check-auth.sh
 
 见 [CONTRIBUTING.md](CONTRIBUTING.md)。目前最需要补充的是：
 
-- [ ] `TBD`：安装包获取渠道（官方发布地址）
-- [ ] `TBD`：`--help` 中「列出 / 读取文档」的实际子命令名
-- [ ] `TBD`：跨组织共用同一 Client ID 是否可用（实测结论）
-- [ ] `TBD`：普通成员执行 `auth status` 时可见的组织字段
+- [ ] `TBD`：device 流程是否强制要求 `client_secret`
+- [ ] `TBD`：`drive link` 的子命令与参数（创建 / 查询 / 取消分享）
+- [ ] `TBD`：跨组织共用同一应用凭据是否可用（实测结论）
+- [ ] `TBD`：只读与可编辑权限在 CLI 层的具体报错文案
 
 ---
 
