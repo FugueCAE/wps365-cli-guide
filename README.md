@@ -22,28 +22,33 @@
 
 ## ⚠️ 先确认这件事，否则后面全是白做
 
-**云文档类接口需要企业持有「商业高级版」或「商业旗舰版」套餐。**
+**云文档、日历类接口受「企业套餐权益点」限制，不是有账号就能调。**
 
-用标准版 / 基础版账号授权成功后，`drive list`、`drive file search`、`drive doclib list`、`calendar list` 会统一返回：
+授权成功、scope 显示齐全（含 `kso.drive.readwrite`）之后，`drive list`、`drive file search`、`drive doclib list`、`calendar list` 仍可能统一返回：
 
 ```
 403 kso: PermissionDenied err: ErrPrivileges: interface_company_doc
 hint: 企业套餐权益不足 …… 这不是 OAuth scope 问题
 ```
 
-**这个 403 与个人权限、OAuth scope 都无关，是套餐版本不包含对应「权益点」。** 授权的 scopes 显示齐全也没用。
+**这个 403 与个人权限、OAuth scope 都无关，是当前企业未开通该接口对应的「权益点」。** 授权时申请到 scope 也不能绕过。
 
-实测（0.3.5，标准版账号）：
+实测（0.3.5，某企业账号，已授权且 scope 齐全）：
 
 | 命令 | 结果 | 缺失权益点 |
 |---|---|---|
 | `user me` | ✅ | — |
 | `user search` | ✅ | — |
 | `drive list` | ❌ 403 | `interface_company_doc` |
+| `drive file search` | ❌ 403 | `interface_company_doc` |
 | `drive doclib list` | ❌ 403 | `interface_team_manage` |
 | `calendar list` | ❌ 403 | `interface_update_user_schedule` |
 
-所以动手之前先问一句：**企业开的是哪个版本的套餐？** 详见 [docs/04 排错](docs/04-troubleshooting.md)。
+> **重要提醒：不要用「我买的是高级版」来推断一定能用。**
+> 报错里点名的套餐是「商业高级版 / 商业旗舰版」，与常见的「高级版」未必是同一产品；即使套餐等级够，权益点也可能未单独开通。
+> **唯一可靠的判断依据是报错里那句 `权益点 xxx`** —— 出现即说明缺这个权益点，与账号、scope、文档共享都无关。
+
+详见 [docs/04 排错](docs/04-troubleshooting.md)。
 
 ---
 
