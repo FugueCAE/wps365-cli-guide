@@ -1,7 +1,7 @@
 # 03 · 权限分层与自检（本仓库最核心的一篇）
 
 > 能登录 ≠ 有权限。这篇的作用是：在读写数据之前，用**只读操作**确认账号到底能干什么。
-> 本文命令在 `wps365-cli 0.3.5` 实测确认。
+> 本文命令在 `wps365-cli 0.3.5 / 0.3.6` 实测确认。
 
 ---
 
@@ -134,6 +134,51 @@ wps365-cli drive file search --keyword "合同" -o table
 
 ---
 
+## 数据层内部还要再分：接口 × 权益点
+
+前面把「第 3 层 = 数据」当成一道门，这不完全准确。**第 3 层里其实是几扇门，每扇门挂一个「企业套餐权益点」，开通状态各不相同。**
+
+这是排查时最容易走偏的地方：`drive list` 报 403，就以为整条 CLI 都废了，于是去重装、去重新授权、去查 scope——全都无效，因为坏的只是这一扇门。
+
+### 对照表
+
+| 接口组 | 命令组 | 代表命令 | 所需权益点 | 权益点在套餐内时 | 套餐不含该点时 |
+|---|---|---|---|---|---|
+| 多维表 | `dbsheet` | `schema get`、`record-page list`、`record update` | 不受本组权益点限制 | ✅ | ✅ 仍可用 |
+| 通讯录 | `user` | `user me`、`user search` | — | ✅ | ✅ 仍可用 |
+| 云文档 / 云盘 | `drive` | `list`、`file search`、`file get`、`file-content`、`link open/close` | `interface_company_doc` | ✅ | ❌ 403 |
+| 团队文档库 | `drive doclib` | `doclib list` | `interface_team_manage` | ✅ | ❌ 403 |
+| 日历 | `calendar` | `calendar list` | `interface_update_user_schedule` | ✅ | ❌ 403 |
+
+> `airsheet`（智能表格）与 `airpage`（智能文档）尚未实测是否受同一组权益点限制，不要默认可用。
+
+### 这一层为什么比前面几层更容易误判
+
+因为报错文案完全一致。`drive`、`doclib`、`calendar` 三组不通时都返回 `403 PermissionDenied`，只要 `hint` 里出现「权益点」字样，性质就都一样：**套餐侧，个人无解**。
+
+而 `dbsheet` 在同一时刻可以完全正常。如果只测了其中一个命令就下结论，很容易把「部分接口受限」误判成「整个通道不可用」或「授权没生效」。
+
+### 三秒判定法
+
+```bash
+wps365-cli dbsheet schema get <任意一张多维表的 file-id> -o json   # 门 A
+wps365-cli user me -o table                                        # 门 B
+wps365-cli drive file search --keyword "test" --page-size 5        # 门 C
+```
+
+| A 多维表 | B 通讯录 | C 云盘 | 结论 |
+|---|---|---|---|
+| ✅ | ✅ | ✅ | 全通，按需使用 |
+| ✅ | ✅ | ❌ 403 权益点 | **只有云盘侧受限**：表格任务照做，文件任务改走本机同步目录或等续费 |
+| ❌ | ✅ | ❌ | 先查 `dbsheet` 的报错原文，可能不是权益点而是文件 ID / 权限问题 |
+| ❌ | ❌ | ❌ | 回到第 1 层，先解决认证 |
+
+### 顺带一个推论：`drive` 不通会把链接功能一并带走
+
+`drive link open/close`、`drive file-path`、`drive download` 都依赖同一组接口。只要 `interface_company_doc` 没开，这些命令全部不可用——**也意味着它们的参数取值（`--role-id`、`--scope`）在受限环境下永远测不出来**。别把它们当成「过几天就能补的待办」，这是环境前置条件，不是遗漏。
+
+---
+
 ## 用 granted_scopes 核对权限范围
 
 ```bash
@@ -198,6 +243,7 @@ wps365-cli config init --app-id <管理员给的 app-id>
 - [ ] 用 `drive file-content` 成功读到一份测试文档
 - [ ] `granted_scopes` 覆盖了你要用的能力
 - [ ] 能区分 `401` 与 `403/404/空列表`
+- [ ] 能区分「整条 CLI 不可用」与「只有云盘组不可用」——`dbsheet` / `user` / `drive` 三组各测一次，而不是只测一组就下结论
 
 ---
 
@@ -206,3 +252,5 @@ wps365-cli config init --app-id <管理员给的 app-id>
 - [ ] 跨组织共用同一应用凭据是否可用（需实测）
 - [ ] 只读与可编辑权限在 CLI 层的具体报错文案
 - [ ] `drive doclib` 在多组织场景下的返回差异
+- [ ] 多维表为何不受这组权益点限制：是挂在另一个始终开通的权益点，还是根本不校验权益点（需管理员后台核对）
+- [ ] `airsheet` / `airpage` 是否受同一组权益点限制（未实测）

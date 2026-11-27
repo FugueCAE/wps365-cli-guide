@@ -22,37 +22,55 @@
 
 ## ⚠️ 先确认这件事，否则后面全是白做
 
-**云文档、日历类接口受「企业套餐权益点」限制，不是有账号就能调。**
+**「CLI 能不能用」不是一个整体问题，要按接口组分别判断。** 云文档、文档库、日历各自挂着一个「企业套餐权益点」；多维表（`dbsheet`）不在这三个点上。所以经常出现的现象是：同一台机器、同一条 Token、同一分钟，`drive` 全红，`dbsheet` 全绿。
 
-授权成功、scope 显示齐全（含 `kso.drive.readwrite`）之后，`drive list`、`drive file search`、`drive doclib list`、`calendar list` 仍可能统一返回：
+### 接口 × 权益点对照
+
+| 接口组 | 命令组 | 所需权益点 | 套餐到期后 |
+|---|---|---|---|
+| 多维表 | `dbsheet` | 不受本组权益点限制 | ✅ 仍可用 |
+| 通讯录 | `user` | — | ✅ 仍可用 |
+| 云文档 / 云盘 | `drive` | `interface_company_doc` | ❌ 403 |
+| 团队文档库 | `drive doclib` | `interface_team_manage` | ❌ 403 |
+| 日历 | `calendar` | `interface_update_user_schedule` | ❌ 403 |
+
+缺少权益点时的报错长这样：
 
 ```
 403 kso: PermissionDenied err: ErrPrivileges: interface_company_doc
 hint: 企业套餐权益不足 …… 这不是 OAuth scope 问题
 ```
 
-**这个 403 与个人权限、OAuth scope 都无关，是当前企业未开通该接口对应的「权益点」。** 授权时申请到 scope 也不能绕过。
+**这个 403 与个人权限、OAuth scope 都无关，是当前企业未开通该接口对应的权益点。** 授权时申请到 scope 也不能绕过；重新授权、换机器、重装 CLI 都没有用。
 
-实测（0.3.5，某企业账号，已授权且 scope 齐全）：
+### 实测：同一 token 下的两种结果
+
+同一账号、同一条有效 token、同一分钟内执行（`wps365-cli 0.3.5 / 0.3.6` 均复现）：
 
 | 命令 | 结果 | 缺失权益点 |
 |---|---|---|
-| `user me` | ✅ | — |
-| `user search` | ✅ | — |
-| `drive list` | ❌ 403 | `interface_company_doc` |
-| `drive file search` | ❌ 403 | `interface_company_doc` |
+| `user me` / `user search` | ✅ | — |
+| `dbsheet schema get` / `record-page list` | ✅ | — |
+| `drive list` / `drive file search` | ❌ 403 | `interface_company_doc` |
 | `drive doclib list` | ❌ 403 | `interface_team_manage` |
 | `calendar list` | ❌ 403 | `interface_update_user_schedule` |
+
+还有一组时间序列可以佐证这是套餐变化、而非配置错误：同一账号在同一台机器上，`drive file` 的 rename / batch-copy 在套餐有效期内成功执行过；套餐到期后，同样的命令开始统一返回上述 403，期间没有改动过任何授权配置。
 
 > **重要提醒：不要用「我买的是高级版」来推断一定能用。**
 > 报错里点名的套餐是「商业高级版 / 商业旗舰版」，与常见的「高级版」未必是同一产品；即使套餐等级够，权益点也可能未单独开通。
 > **唯一可靠的判断依据是报错里那句 `权益点 xxx`** —— 出现即说明缺这个权益点，与账号、scope、文档共享都无关。
 
-详见 [docs/04 排错](docs/04-troubleshooting.md)。
+### 如果只有一个通道能用
+
+- **表格类工作**（多维表台账、数据录入、结构化查询）：`dbsheet` 通常可用，可以直接开工。
+- **云盘里的文件本身**（PDF / Word / Excel）：需要 `drive`，权益点不通就没有 API 通道。若本机装有 WPS 客户端并开启云盘同步，云端文件在本地有实体副本，可改走同步目录读写；局限是只能处理「已同步到本地」的文件，改完还要等客户端回传。
+
+详见 [docs/03 权限分层](docs/03-permissions.md) 与 [docs/04 排错](docs/04-troubleshooting.md)。
 
 ---
 
-## 三条最值钱的结论（先看这三条，能省一半时间）
+## 四条最值钱的结论（先看这四条，能省一半时间）
 
 **1. 遇到 `401 invalid_grant`，不要试图「修复」，直接重新做 device 授权。**
 
@@ -68,6 +86,10 @@ hint: 企业套餐权益不足 …… 这不是 OAuth scope 问题
 - `403` / `404` / 空列表 = 权限问题 → 检查共享
 
 这两类的处理方式完全不同，混在一起排查会很慢。
+
+**4. 再看失败的是哪一组接口。**
+
+看到「有的命令能跑、有的全 403」，先别怀疑装错了版本或授权没生效。权益点是按接口组挂的，云盘、文档库、日历三组各有一个，多维表不在其中。核对的顺序是：`dbsheet` 通不通 → `user me` 通不通 → 只有 `drive` 红就基本可以断定是套餐侧（见上文对照表）。
 
 ---
 

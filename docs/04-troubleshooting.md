@@ -53,18 +53,42 @@ hint: 企业套餐权益不足（权益点 interface_company_doc）。请联系�
 
 CLI 自己会把答案打在 hint 里，**看到「权益点」三个字就直接找企业管理员，不要再折腾授权**。
 
-#### 已实测的权益点对照（`wps365-cli 0.3.5`，某企业标准版账号）
+#### 已实测的权益点对照（`wps365-cli 0.3.5 / 0.3.6`，某企业账号）
 
 | 命令 | 结果 | 缺失权益点 |
 |---|---|---|
-| `user me` | ✅ 可用 | — |
-| `user search` | ✅ 可用 | — |
-| `drive list` | ❌ 403 | `interface_company_doc` |
-| `drive file search` | ❌ 403 | `interface_company_doc` |
+| `user me` / `user search` | ✅ 可用 | — |
+| `dbsheet schema get` / `record-page list` | ✅ 可用 | — |
+| `drive list` / `drive file search` | ❌ 403 | `interface_company_doc` |
 | `drive doclib list` | ❌ 403 | `interface_team_manage` |
 | `calendar list` | ❌ 403 | `interface_update_user_schedule` |
 
-**结论：通讯录类接口通常可用，云文档与日历类接口普遍受权益点限制。**
+**结论：通讯录与多维表通常可用；云文档、团队文档库、日历三组各自挂着一个权益点，普遍受限。**
+
+#### 别把「一组红」当成「全废」
+
+同一台机器、同一条有效 token、同一分钟内，`dbsheet` 可以正常返回数据，同时 `drive` 全组 403。这两件事并不矛盾：**权益点按接口组挂，不按账号挂。**
+
+所以看到 403 之后，先确认红的是哪一组：
+
+```bash
+wps365-cli dbsheet schema get <任意多维表 file-id> -o json   # 多维表
+wps365-cli user me -o table                                  # 通讯录
+wps365-cli drive file search --keyword "test" --page-size 5  # 云盘
+```
+
+- 只有第三组红 → **套餐侧问题**，表格类工作照常可以干，文件类走替代通道或等续费；
+- 三组全红 → 回到认证层排查（见 [02 授权](02-auth.md)）；
+- 第一组也红 → 先看它的报错原文，可能不是权益点，而是文件 ID 或文档权限。
+
+#### 套餐在期与到期，同一条命令的两种结果
+
+| 阶段 | `drive file` 的 rename / batch-copy | `dbsheet` 读写 |
+|---|---|---|
+| 套餐有效期内 | ✅ 成功执行 | ✅ |
+| 套餐到期后 | ❌ 403 `interface_company_doc` | ✅ 不受影响 |
+
+这组对比的价值在于：**期间没有改动任何授权配置、没有换机器、没有换账号。** 如果「用不了」是配置问题，不会只随套餐到期而出现、且只影响云盘这一组。
 
 ### 已持「高级版」却仍报 403 时，按这个顺序查
 
