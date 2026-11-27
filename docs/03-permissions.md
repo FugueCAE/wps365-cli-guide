@@ -142,36 +142,80 @@ wps365-cli drive file search --keyword "合同" -o table
 
 ### 对照表
 
-| 接口组 | 命令组 | 代表命令 | 所需权益点 | 权益点在套餐内时 | 套餐不含该点时 |
+| 对象类型 | 命令组 | 代表命令 | 所需权益点 | 权益点在套餐内时 | 套餐不含该点时 |
 |---|---|---|---|---|---|
 | 多维表 | `dbsheet` | `schema get`、`record-page list`、`record update` | 不受本组权益点限制 | ✅ | ✅ 仍可用 |
+| `.xlsx` 在线表格 | `airsheet` | `worksheet list`、`data get`、`data update`、`data delete` | 不受本组权益点限制 | ✅ | ✅ 读 + 写 + 删 |
 | 通讯录 | `user` | `user me`、`user search` | — | ✅ | ✅ 仍可用 |
+| 智能文档（OTL） | `airpage` | `get`、`block get/create/update` | 未验证 | ✅ 元信息 | ⚠️ 非 OTL 类型被拒 |
 | 云文档 / 云盘 | `drive` | `list`、`file search`、`file get`、`file-content`、`link open/close` | `interface_company_doc` | ✅ | ❌ 403 |
 | 团队文档库 | `drive doclib` | `doclib list` | `interface_team_manage` | ✅ | ❌ 403 |
 | 日历 | `calendar` | `calendar list` | `interface_update_user_schedule` | ✅ | ❌ 403 |
 
-> `airsheet`（智能表格）与 `airpage`（智能文档）尚未实测是否受同一组权益点限制，不要默认可用。
+> **表格能读写，文档不能。** 多维表和 `.xlsx` 走独立的表格接口，不消耗 `interface_company_doc`；`.md` / `.docx` 这类文档对象的正文接口在 `drive` 里，权益点一断就整体不可用。
+>
+> `airpage` 的元信息接口（`airpage get`）对任意云文档都能返回标题、大小、版本；但块操作只接受 OTL 智能文档，对 `.md` / `.xlsx` 会返回 `500 unsupported office type: xxx`。`.xlsx` 请改用 `airsheet`。
+
+### 对象类型 → 命令组速查
+
+| 对象 | 用哪组 | 用错会怎样 |
+|---|---|---|
+| `.xlsx` 在线表格 | `airsheet` | 用 `dbsheet` → `400000003 Command not found` |
+| 多维表 | `dbsheet` | 用 `airsheet` → 取不到表结构 |
+| 智能文档（OTL） | `airpage block` | 对 `.md` / `.xlsx` → `500 unsupported office type: xxx` |
+| `.md` / `.docx` 等云盘文件 | `drive` | 受 `interface_company_doc` 限制，403 |
+
+### 用 airsheet 写单元格时的两条必守规则
+
+**1. body 字段只能用 `row_from` / `row_to` / `col_from` / `col_to`。**
+
+`airsheet data update --help` 的示例给的是 `row` / `col`，这是错的：
+
+```
+[{"row":0,"col":0,"op_type":"cell_operation_type_formula","formula":"hello"}]     ← 示例字段，服务端不认
+```
+
+服务端不认这两个字段时**不报错**，直接按 0,0 处理，内容落到 A1。返回体是 `{"code":0}`，看不出任何异常。
+
+正确写法：
+
+```bash
+wps365-cli airsheet data update <file-id> <worksheet-id> --range-data-body \
+  '[{"op_type":"cell_operation_type_formula","row_from":29,"row_to":29,"col_from":0,"col_to":0,"formula":"要写入的内容"}]'
+```
+
+**2. 写完必须读回校验。**
+
+```bash
+wps365-cli airsheet data get <file-id> <worksheet-id> \
+  --row-from 29 --row-to 29 --col-from 0 --col-to 0 -o json
+```
+
+`code: 0` 不能证明写对了位置，只有读回一致才算成功。这条规则来自一次实测：目标单元格是 A30，用了示例字段后内容实际落到 A1，靠读回才发现。
 
 ### 这一层为什么比前面几层更容易误判
 
 因为报错文案完全一致。`drive`、`doclib`、`calendar` 三组不通时都返回 `403 PermissionDenied`，只要 `hint` 里出现「权益点」字样，性质就都一样：**套餐侧，个人无解**。
 
-而 `dbsheet` 在同一时刻可以完全正常。如果只测了其中一个命令就下结论，很容易把「部分接口受限」误判成「整个通道不可用」或「授权没生效」。
+而 `dbsheet`、`airsheet` 在同一时刻可以完全正常。如果只测了其中一个命令就下结论，很容易把「部分接口受限」误判成「整个通道不可用」或「授权没生效」。
 
 ### 三秒判定法
 
 ```bash
-wps365-cli dbsheet schema get <任意一张多维表的 file-id> -o json   # 门 A
-wps365-cli user me -o table                                        # 门 B
-wps365-cli drive file search --keyword "test" --page-size 5        # 门 C
+wps365-cli dbsheet schema get <一张多维表的 file-id> -o json        # 门 A-1 多维表
+wps365-cli airsheet worksheet list <一张 .xlsx 的 file-id> -o json   # 门 A-2 在线表格
+wps365-cli user me -o table                                         # 门 B 通讯录
+wps365-cli drive file search --keyword "test" --page-size 5         # 门 C 云盘
 ```
 
-| A 多维表 | B 通讯录 | C 云盘 | 结论 |
+| A 表格组 | B 通讯录 | C 云盘 | 结论 |
 |---|---|---|---|
 | ✅ | ✅ | ✅ | 全通，按需使用 |
-| ✅ | ✅ | ❌ 403 权益点 | **只有云盘侧受限**：表格任务照做，文件任务改走本机同步目录或等续费 |
-| ❌ | ✅ | ❌ | 先查 `dbsheet` 的报错原文，可能不是权益点而是文件 ID / 权限问题 |
+| ✅ | ✅ | ❌ 403 权益点 | **只有云盘侧受限**：表格任务照做，文档任务改走本机同步目录或等续费 |
+| ❌ | ✅ | ❌ | 先看 A 的报错原文：`Command not found` 是命令组用错，`unsupported office type` 是类型不支持，都不是权益点 |
 | ❌ | ❌ | ❌ | 回到第 1 层，先解决认证 |
+
+> 门 A 选哪一个取决于你要碰的对象：多维表用 `dbsheet`，`.xlsx` 用 `airsheet`。两组都不在 `interface_company_doc` 上，正常情况下都应该是绿的。
 
 ### 顺带一个推论：`drive` 不通会把链接功能一并带走
 
@@ -243,7 +287,9 @@ wps365-cli config init --app-id <管理员给的 app-id>
 - [ ] 用 `drive file-content` 成功读到一份测试文档
 - [ ] `granted_scopes` 覆盖了你要用的能力
 - [ ] 能区分 `401` 与 `403/404/空列表`
-- [ ] 能区分「整条 CLI 不可用」与「只有云盘组不可用」——`dbsheet` / `user` / `drive` 三组各测一次，而不是只测一组就下结论
+- [ ] 能区分「整条 CLI 不可用」与「只有云盘组不可用」——`dbsheet` / `airsheet` / `user` / `drive` 各测一次，而不是只测一组就下结论
+- [ ] 能按对象类型选对命令组：`.xlsx` → `airsheet`，多维表 → `dbsheet`，`.md`/`.docx` → `drive`
+- [ ] 用 `airsheet data update` 写入后，已用 `data get` 读回校验位置与内容
 
 ---
 
@@ -253,4 +299,7 @@ wps365-cli config init --app-id <管理员给的 app-id>
 - [ ] 只读与可编辑权限在 CLI 层的具体报错文案
 - [ ] `drive doclib` 在多组织场景下的返回差异
 - [ ] 多维表为何不受这组权益点限制：是挂在另一个始终开通的权益点，还是根本不校验权益点（需管理员后台核对）
-- [ ] `airsheet` / `airpage` 是否受同一组权益点限制（未实测）
+- [x] `airsheet`（`.xlsx`）是否受同一组权益点限制：**已实测不受**，`worksheet list` / `data get` / `data update` / `data delete` 均可用
+- [ ] `airpage` 对真正 OTL 智能文档的写能力（未验证；现有样本都是 `.md`，会被类型检查直接拒绝）
+- [ ] `airsheet` 其余命令：`row` 追加、`data find`、`worksheet create`
+- [ ] `airsheet` 是否所有企业都开放（本环境可用不代表其他企业同样可写）

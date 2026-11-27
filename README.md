@@ -22,17 +22,21 @@
 
 ## ⚠️ 先确认这件事，否则后面全是白做
 
-**「CLI 能不能用」不是一个整体问题，要按接口组分别判断。** 云文档、文档库、日历各自挂着一个「企业套餐权益点」；多维表（`dbsheet`）不在这三个点上。所以经常出现的现象是：同一台机器、同一条 Token、同一分钟，`drive` 全红，`dbsheet` 全绿。
+**「CLI 能不能用」不是一个整体问题，要按接口组分别判断。** 云文档、文档库、日历各自挂着一个「企业套餐权益点」；多维表（`dbsheet`）和 `.xlsx` 在线表格（`airsheet`）都不在这三个点上。所以经常出现的现象是：同一台机器、同一条 Token、同一分钟，`drive` 全红，`dbsheet` / `airsheet` 全绿。
 
 ### 接口 × 权益点对照
 
-| 接口组 | 命令组 | 所需权益点 | 套餐到期后 |
+| 对象类型 | 命令组 | 所需权益点 | 套餐到期后 |
 |---|---|---|---|
-| 多维表 | `dbsheet` | 不受本组权益点限制 | ✅ 仍可用 |
-| 通讯录 | `user` | — | ✅ 仍可用 |
+| 多维表 | `dbsheet` | 不受本组权益点限制 | ✅ 读写 |
+| `.xlsx` 在线表格 | `airsheet` | 不受本组权益点限制 | ✅ 读 + 写 + 删 |
+| 通讯录 | `user` | — | ✅ |
+| 智能文档（OTL） | `airpage` | 未验证 | ⚠️ 元信息可读；块读写对 `.md` 被拒 |
 | 云文档 / 云盘 | `drive` | `interface_company_doc` | ❌ 403 |
 | 团队文档库 | `drive doclib` | `interface_team_manage` | ❌ 403 |
 | 日历 | `calendar` | `interface_update_user_schedule` | ❌ 403 |
+
+**一句话记住：表格能读写，文档不能。** 多维表和 `.xlsx` 走独立的表格接口，套餐到期照常可用；`.md` / `.docx` 这类文档对象的正文接口在 `drive` 里，权益点一断就整体不可用。
 
 缺少权益点时的报错长这样：
 
@@ -43,7 +47,7 @@ hint: 企业套餐权益不足 …… 这不是 OAuth scope 问题
 
 **这个 403 与个人权限、OAuth scope 都无关，是当前企业未开通该接口对应的权益点。** 授权时申请到 scope 也不能绕过；重新授权、换机器、重装 CLI 都没有用。
 
-### 实测：同一 token 下的两种结果
+### 实测：同一 token 下的不同结果
 
 同一账号、同一条有效 token、同一分钟内执行（`wps365-cli 0.3.5 / 0.3.6` 均复现）：
 
@@ -51,7 +55,10 @@ hint: 企业套餐权益不足 …… 这不是 OAuth scope 问题
 |---|---|---|
 | `user me` / `user search` | ✅ | — |
 | `dbsheet schema get` / `record-page list` | ✅ | — |
-| `drive list` / `drive file search` | ❌ 403 | `interface_company_doc` |
+| `airsheet worksheet list` / `data get` / `data update` | ✅ | — |
+| `airpage get`（文件元信息） | ✅ | — |
+| `airpage block get`（对 `.md`） | ❌ 500 `unsupported office type: md` | — |
+| `drive list` / `drive file search` / `file-content get` | ❌ 403 | `interface_company_doc` |
 | `drive doclib list` | ❌ 403 | `interface_team_manage` |
 | `calendar list` | ❌ 403 | `interface_update_user_schedule` |
 
@@ -63,8 +70,8 @@ hint: 企业套餐权益不足 …… 这不是 OAuth scope 问题
 
 ### 如果只有一个通道能用
 
-- **表格类工作**（多维表台账、数据录入、结构化查询）：`dbsheet` 通常可用，可以直接开工。
-- **云盘里的文件本身**（PDF / Word / Excel）：需要 `drive`，权益点不通就没有 API 通道。若本机装有 WPS 客户端并开启云盘同步，云端文件在本地有实体副本，可改走同步目录读写；局限是只能处理「已同步到本地」的文件，改完还要等客户端回传。
+- **表格类工作**（多维表台账、`.xlsx` 费用表与各类 Excel 台账、数据录入、结构化查询）：`dbsheet` 和 `airsheet` 通常可用，可以直接读、写、删。
+- **文档类对象**（`.md`、`.docx`、PDF 等云盘文件本身）：需要 `drive`，权益点不通就没有 API 通道。若本机装有 WPS 客户端并开启云盘同步，云端文件在本地有实体副本，可改走同步目录读写；局限是只能处理「已同步到本地」的文件，改完还要等客户端回传。
 
 详见 [docs/03 权限分层](docs/03-permissions.md) 与 [docs/04 排错](docs/04-troubleshooting.md)。
 
@@ -89,7 +96,7 @@ hint: 企业套餐权益不足 …… 这不是 OAuth scope 问题
 
 **4. 再看失败的是哪一组接口。**
 
-看到「有的命令能跑、有的全 403」，先别怀疑装错了版本或授权没生效。权益点是按接口组挂的，云盘、文档库、日历三组各有一个，多维表不在其中。核对的顺序是：`dbsheet` 通不通 → `user me` 通不通 → 只有 `drive` 红就基本可以断定是套餐侧（见上文对照表）。
+看到「有的命令能跑、有的全 403」，先别怀疑装错了版本或授权没生效。权益点是按接口组挂的，云盘、文档库、日历三组各有一个，多维表和 `.xlsx` 在线表格都不在其中。核对的顺序是：`dbsheet` / `airsheet` 通不通 → `user me` 通不通 → 只有 `drive` 红就基本可以断定是套餐侧（见上文对照表）。
 
 ---
 
@@ -130,7 +137,7 @@ bash examples/check-auth.sh
 
 ---
 
-## 命令总览（0.3.5 实测）
+## 命令总览（0.3.5 / 0.3.6 实测）
 
 | 命令组 | 用途 |
 |---|---|
@@ -138,9 +145,9 @@ bash examples/check-auth.sh
 | `auth` | 授权管理（`setup` / `login` / `status` / `refresh` / `logout` / `clean` / `token` / `qrcode`） |
 | `user` | 企业用户与组织架构（`user me` 确认当前账号） |
 | `drive` | 云文档与文件（`list` / `doclib` / `file` / `file-content` / `file-path` / `link` / `recent-file`） |
-| `airsheet` | 智能表格 |
-| `dbsheet` | 多维表数据 |
-| `airpage` | 智能文档 |
+| `airsheet` | 智能表格 / `.xlsx` 在线表格（`worksheet` / `data` / `row`），读、写、删均可 |
+| `dbsheet` | 多维表数据（`schema` / `record` / `field` / `sheet`） |
+| `airpage` | 智能文档（OTL）：`get` 能读任意文档的元信息，`block` 只支持 OTL 类型 |
 | `im` | 消息与群会话 |
 | `mail` | 邮箱与邮件 |
 | `calendar` | 日历与忙闲 |

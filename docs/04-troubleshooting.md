@@ -13,6 +13,9 @@
 | `404` / `not found` | 权限（多数情况） | 检查共享，再确认链接 |
 | 返回空列表 | 权限 | 检查共享对象是否本人 |
 | `command not found` | 环境 | 检查安装与 PATH |
+| `400000003 Command not found` | 对象类型 / 命令组 | `.xlsx` 改用 `airsheet` |
+| `unsupported office type` | 对象类型 | 该类型不支持这组接口，换通道 |
+| `code: 0` 但位置写错 | 参数 | 字段用 `row_from` / `col_from`，写完读回 |
 | `client_id invalid` | 配置 | 找管理员核对 Client ID |
 
 ---
@@ -59,11 +62,14 @@ CLI 自己会把答案打在 hint 里，**看到「权益点」三个字就直�
 |---|---|---|
 | `user me` / `user search` | ✅ 可用 | — |
 | `dbsheet schema get` / `record-page list` | ✅ 可用 | — |
-| `drive list` / `drive file search` | ❌ 403 | `interface_company_doc` |
+| `airsheet worksheet list` / `data get` / `data update` | ✅ 可用 | — |
+| `airpage get`（仅元信息） | ✅ 可用 | — |
+| `airpage block get`（对 `.md`） | ❌ 500 `unsupported office type: md` | — |
+| `drive list` / `drive file search` / `file-content get` | ❌ 403 | `interface_company_doc` |
 | `drive doclib list` | ❌ 403 | `interface_team_manage` |
 | `calendar list` | ❌ 403 | `interface_update_user_schedule` |
 
-**结论：通讯录与多维表通常可用；云文档、团队文档库、日历三组各自挂着一个权益点，普遍受限。**
+**结论：通讯录、多维表、`.xlsx` 在线表格通常可用；云文档、团队文档库、日历三组各自挂着一个权益点，普遍受限。文档类对象（`.md` / `.docx`）没有绕过路径，表格类对象照常读写。**
 
 #### 别把「一组红」当成「全废」
 
@@ -103,6 +109,53 @@ wps365-cli drive file search --keyword "test" --page-size 5  # 云盘
 | 5 | **是否被误判为 scope 问题** | 看 `granted_scopes` 是否包含所需项 | scope 齐全仍 403，就不要再往 scope 上查 |
 
 > **判断口径：只要报错里出现 `权益点 xxx` 字样，就说明是套餐/权益侧的问题，不是账号和共享的问题。** 剩下的工作交给企业管理员，个人层面没有可操作空间。
+
+---
+
+### `400000003 Command not found`——多半是用错了命令组
+
+拿 `.xlsx` 在线表格去调多维表接口时会得到这个，看着像接口不存在，实际是对象类型和命令组不匹配：
+
+```bash
+wps365-cli dbsheet schema get <xlsx 的 file-id>      # ❌ 400000003 Command not found
+wps365-cli airsheet worksheet list <xlsx 的 file-id> # ✅
+```
+
+判断依据是先看文件后缀：`.xlsx` → `airsheet`；多维表 → `dbsheet`。
+
+---
+
+### `500 unsupported office type: md`
+
+用 `airpage block` 系列操作非 OTL 文档时报这个：
+
+```
+{"code":500000004,"msg":"unsupported office type: md"}
+```
+
+含义是该文件类型不被 airpage 的块结构接口接受。**注意 `airpage get` 对同一文件是成功的**——它走的是通用文件元信息，不能说明内容接口可用。
+
+`.md` 属于云盘文件，正文读写只能走 `drive`（受权益点限制）；`.xlsx` 请改用 `airsheet`。
+
+---
+
+### `code: 0`，但内容写到了 A1
+
+`airsheet data update` 返回 `{"code":0}`，读回却发现内容出现在 A1 而不是目标单元格，说明 body 里用了 `row` / `col`。
+
+`--help` 的示例本身是错的：
+
+```
+[{"row":0,"col":0,"op_type":"cell_operation_type_formula","formula":"hello"}]   ← 服务端不认，按 0,0 处理
+```
+
+服务端只认 `row_from` / `row_to` / `col_from` / `col_to`：
+
+```
+[{"op_type":"cell_operation_type_formula","row_from":29,"row_to":29,"col_from":0,"col_to":0,"formula":"..."}]
+```
+
+两条必守：字段用 `*_from` / `*_to`；**写完立刻 `data get` 读回校验，`code: 0` 不能证明位置正确。**
 
 ---
 
@@ -187,3 +240,5 @@ source ~/.bashrc
 - [ ] 其他版本可能出现的报错码与文案
 - [ ] 网络层错误（超时、TLS、代理）的区分方法
 - [ ] 并发调用时的限流表现
+- [ ] `airsheet` 写入其他类型单元格（日期、数字格式、合并）时的返回差异
+- [ ] `airsheet` 写冲突（他人同时编辑）时的报错文案
