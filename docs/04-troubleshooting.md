@@ -16,6 +16,8 @@
 | `400000003 Command not found` | 对象类型 / 命令组 | `.xlsx` 改用 `airsheet` |
 | `unsupported office type` | 对象类型 | 该类型不支持这组接口，换通道 |
 | `code: 0` 但位置写错 | 参数 | 字段用 `row_from` / `col_from`，写完读回 |
+| `400 invalid op_type` | 参数 | `op_type` 只写 `cell_operation_type_formula` |
+| `403` + `invalid_scope` | 授权范围（不是套餐） | 改用 delegated；确需该范围重授权补 `--scopes` |
 | `client_id invalid` | 配置 | 找管理员核对 Client ID |
 
 ---
@@ -156,6 +158,47 @@ wps365-cli airsheet worksheet list <xlsx 的 file-id> # ✅
 ```
 
 两条必守：字段用 `*_from` / `*_to`；**写完立刻 `data get` 读回校验，`code: 0` 不能证明位置正确。**
+
+---
+
+### `400 invalid op_type`
+
+`--range-data-body` 里的 `op_type` 只有四个合法取值：
+
+```
+cell_operation_type_formula    ← 写文本/公式都走这个
+cell_operation_type_picture
+cell_operation_type_format
+cell_operation_type_merge
+```
+
+写 `"formula"`、`"value"` 之类都会被服务端打回 `{"code":400000002,"msg":"invalid op_type"}`。字段名看着像随手能猜，实际必须用完整枚举。
+
+正确写法：
+
+```
+'[{"op_type":"cell_operation_type_formula","row_from":40,"row_to":40,"col_from":0,"col_to":0,"formula":"内容"}]'
+```
+
+---
+
+### `403` + `invalid_scope`
+
+```
+{"code":400000003,"message":"kso: PermissionDenied access_token verify err: invalid_scope
+ {"desc":"The requested scope is invalid, unknown, or malformed. The request scopes 'kso.drive.readwrite' has not been granted or is not allowed to be requested."}}
+```
+
+这**不是**套餐权益点问题，是当前 token 没拿到对应授权范围。两种情况：
+
+1. **硬用 `--token-type app`。** `config init` 生成的 app token 只是空壳，scope 未授予，调表格/云盘都会报这个，`user me` 更直接报 `compatible with operation security` 一类的拒绝。改用 delegated（去掉 `--token-type`，默认就是 delegated）。
+2. **登录时没申请该范围。** 例如 `user list` 需要 `kso.contact.read`，设备码登录不带 `--scopes` 时通讯录类接口就没有这个范围。重新授权时显式补：
+
+```bash
+wps365-cli auth login --device --scopes kso.contact.read
+```
+
+判断口径：报错里有 `权益点 interface_xxx` → 套餐问题；只有 `invalid_scope` + scope 名 → 授权范围问题。两者处理方式完全不同。
 
 ---
 

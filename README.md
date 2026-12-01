@@ -77,7 +77,7 @@ hint: 企业套餐权益不足 …… 这不是 OAuth scope 问题
 
 ---
 
-## 四条最值钱的结论（先看这四条，能省一半时间）
+## 五条最值钱的结论（先看这五条，能省一半时间）
 
 **1. 遇到 `401 invalid_grant`，不要试图「修复」，直接重新做 device 授权。**
 
@@ -98,12 +98,18 @@ hint: 企业套餐权益不足 …… 这不是 OAuth scope 问题
 
 看到「有的命令能跑、有的全 403」，先别怀疑装错了版本或授权没生效。权益点是按接口组挂的，云盘、文档库、日历三组各有一个，多维表和 `.xlsx` 在线表格都不在其中。核对的顺序是：`dbsheet` / `airsheet` 通不通 → `user me` 通不通 → 只有 `drive` 红就基本可以断定是套餐侧（见上文对照表）。
 
+**5. 换操作系统不改变结论。**
+
+Windows / macOS / Linux 三端、同版本 0.3.6、同账号实测：能用的组和 403 的组逐条一致，差别只在安装包形态（zip / tar.gz）和配置目录（`%APPDATA%` / `~/Library/Application Support` / `~/.config`）。macOS 上另有两个括号：`--token-type app` 是空壳（一律 `invalid_scope`），设备码默认不带 `kso.contact.read`（`user list` 会报错）。
+
 ---
 
 ## 快速开始
 
 ```bash
 # 1. 确认已安装（升级用 wps365-cli update）
+#    未装：从 wps365-open/cli 的 Releases 取对应包
+#    Windows→*windows-gnu.zip  macOS→*apple-darwin.tar.gz  Linux→*linux-gnu.tar.gz
 which wps365-cli && wps365-cli --version
 
 # 2. 绑定应用
